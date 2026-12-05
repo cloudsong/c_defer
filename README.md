@@ -1,84 +1,88 @@
-# Defer and Scopeguard for C
+# c_defer — defer and scope guards for C
 
+A header-only C library that brings Go-style `defer` and scope guards
+(`scope_exit`) to C, implemented with GCC nested functions, statement
+expressions, and `cleanup` attributes. No runtime, no dependencies — just
+drop the headers into your project.
 
+## Features
 
-## Feature
+- `scope_exit` — run statements when the current scope exits, including on
+  early `return`.
+- `defer` — Go-style deferred calls, executed in LIFO order just before the
+  enclosing function returns.
+- Value capture — `scope_exit1` / `defer1` capture an expression's value into
+  the closure, so the resource is released even if the original variable is
+  reassigned or nulled afterwards.
 
-- scope_exit
+## Quick start
 
-execute statements on scope exit.
+Copy `c_defer.h` and `c_scopeguard.h` into your project and include them:
 
-1. basic usage:
+```c
+#include "c_defer.h"
+#include "c_scopeguard.h"
+```
 
-```C
+### scope_exit
+
+```c
 scope_exit({
-    printf("scopt exit!!!\n");
+    printf("scope exit!\n");
 });
 
+char *str = strdup("1234567890");
+// capture str into the closure; free() still runs even if str is reassigned
+scope_exit1(str, free(str));
+str = NULL;
 ```
 
-2. capture expr-value into scope-closure
+### defer
 
-```C
-char* str1 = strdup("1234567890");
+```c
+defer_init(1024, NULL); // set up a defer stack (1024 entries) on the stack
 
-// capture str1 to scope-closure
-scope_exit1(str1, free(str1));
-
-str1 = NULL;
-
-```
-
-- defer
-
-same as golang's `defer`. execute statement before function return, release some resouce here.
-
-1. basic usage:
-
-```C
-defer_init(1024, NULL); // init defer on stack
-
-// defer statement
 defer({
-    // you can access external variable by-ref here !
+    // external variables are accessible by reference here
     printf("defer is called!\n");
 });
 
-```
-
-2. capture expr-value into defer-closure
-
-```C
-
-char* str1 = malloc(100); // alloc resource
-
-// capture str1 into anonymouse closure and register it
-defer1(str1, {
-    // captured str1 is local variable of closure
-    free(str1); // release resource
+char *buf = malloc(100);
+defer1(buf, {
+    // buf is captured as a closure-local variable
+    free(buf);
 });
-
-str1 = NULL;  // str1 is captured by closure, here 
-
-
+buf = NULL;
 ```
 
+See `test1.c` for a runnable example:
 
-## Example
+```sh
+gcc -std=gnu11 -Wall -Wextra -o test1 test1.c
+./test1
+# or simply:
+make
+```
 
-see test1.c for more.
+## Requirements
 
-## Requirement
+This implementation relies on GCC extensions, so it needs GCC (Clang does
+not support nested functions):
 
-this implementation use following gcc-features:
-
-- nested function
-
+- nested functions
 - statement expressions
+- `cleanup` attributes
 
-- cleanup attributes
+Compile with a GNU dialect, e.g. `-std=gnu11`. It is not portable to strict
+ISO C compilers such as MSVC.
 
+## Limitations
+
+- `defer` uses a fixed-size stack allocated by `defer_init(size, ...)`; size
+  it for the maximum number of deferred calls in the function.
+- Nested functions are a GCC extension: the generated closures live on the
+  stack and must not escape their scope.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
