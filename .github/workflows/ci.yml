@@ -1,0 +1,15 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test with GCC
+        run: |
+          gcc -std=gnu11 -Wall -Wextra -o test1 test1.c
+          ./test1
